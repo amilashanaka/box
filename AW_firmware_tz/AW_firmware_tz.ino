@@ -15,7 +15,7 @@ Aw Firmware file date 26/9/19
 
 
 
-String mySerial="test0004";
+String mySerial="test0006";
 bool fact_reset=false;
 
 
@@ -131,6 +131,7 @@ void setup()
    ReadConfig();
    SPI.end(); 
    delay(3000);
+;
    do{
 
       conn();
@@ -336,18 +337,11 @@ void mYrtc(){
   rtc.begin();
     if (! rtc.isrunning()) {
     Serial.println("RTC is NOT running!");
-    // following line sets the RTC to the date & time this sketch was compiled
-    //rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
-    // This line sets the RTC with an explicit date & time, for example to set
-    // January 21, 2014 at 3am you would call:
-      //rtc.adjust(DateTime(2019, 9, 18, 04, 33, 0));
+   
   }
-  //rtc.adjust(DateTime(2019, 9, 18, 16, 50, 0));
-
+  
   DateTime time = rtc.now();
 
-  
-  
   String welcome=String(time.timestamp(DateTime::TIMESTAMP_TIME));
   oledTime(welcome); 
 }
@@ -433,7 +427,7 @@ void saveConfiguration(const char *filename, const Config &config,String ssid,St
   file.close();
 }
 
-// Prints the content of a file to the Serial
+// Prints the content of a file to the Serial 
 void printFile(const char *filename) {
   // Open file for reading
   File file = SD.open(filename);
@@ -462,6 +456,8 @@ void printFile(const char *filename) {
 void rfid_get(){
 
   if (rfid.isCard()) {
+
+     
         if (rfid.readCardSerial()) {
 
           Serial.println(" ");
@@ -476,41 +472,36 @@ void rfid_get(){
                 //Serial.println(" ");
                 Serial.println("Cardnumber:"+tagid);
                  tag_beep();
+                tagid.trim();
+
+                 if(tagid=="212737121315"){
+                   fact_reset=true;
+                   fac_reset();
+                  
+                 }
                    display.clearDisplay();
-                  display.setTextSize(1);             // Normal 1:1 pixel scale
+                  display.setTextSize(2);             // Normal 1:1 pixel scale
                   display.setTextColor(WHITE);        // Draw white text
                   display.setCursor(0,0);             // Start at top-left corner
-                  display.println(F("Card Detected"));
-                  display.setCursor(0,10); 
-                  display.println(F("Tag Id: "));
-                  display.setCursor(0,20); 
-                  display.println(tagid);
+                  display.println(F("Sending..."));
                   display.display();
+
+                  
                    DateTime time =rtc.now();
                    
                  // Send to Server
                  String cmd=get_server_responce("send_tag_id="+tagid+"&timestamp="+time.unixtime());
-                 Serial.println(cmd);
-
-                String state=to_json(cmd,"state");
-
-                
-                      display.clearDisplay();
-                      display.setTextSize(1);             // Normal 1:1 pixel scale
-                      display.setTextColor(WHITE);        // Draw white text
-                      display.setCursor(0,0);             // Start at top-left corner
-                      display.println(F("Tag ID: "));
-                      display.setCursor(0,10); 
-                      display.println(tagid);
-                      display.setCursor(0,20); 
-                      display.println(state);
-                      display.display();
-                      delay(5000);
+  
+                 cmd.trim();
+                displayResult(cmd);
+               
+               
+                      
                   
         }
   }
 
-  
+ 
 }
 
 void tcp_ip_send(String tag){
@@ -577,7 +568,6 @@ void tcp_ip_send(String tag){
 
 String  send_cmd(String val){
   String temp="";
- //const char kPath[] = "/api/?register=Helio&AUTH_KEY=test0001.jwUFBkWWbuilHBTEHxqWuScj80WIpVMH";
 
   const char* kPath=  val.c_str();
 
@@ -648,24 +638,30 @@ String  send_cmd(String val){
   http.stop();
 
   // And just stop, now that we've tried a download
-
+  //Serial.println(temp);
   StringSplitter *splitter = new StringSplitter(temp, '\n', 3);
  
 
+  String temp1=splitter->getItemAtIndex(0);
   String temp2=splitter->getItemAtIndex(1);
+  String temp3=splitter->getItemAtIndex(2);
 
-   return temp2;
+  if(temp1.length()>5){
+    return temp1;
+  }else if(temp2.length()>5){
+        return temp2;
+  }else if(temp3.length()>5){
+    return temp3;
+  }else{
+      return "";
+  }
+  
 }
 
 
 String to_json(String val,String par){
 
- //Serial.println(val);
 
-  StringSplitter *splitter = new StringSplitter(val, '\n', 3);
- 
-
-  String sub=splitter->getItemAtIndex(1);
    
    DynamicJsonDocument doc(1024);
    deserializeJson(doc, val);
@@ -675,6 +671,9 @@ String to_json(String val,String par){
  
   return msg;
 }
+
+
+
 
 
 
@@ -715,8 +714,7 @@ do{
 
                          cmd2=get_server_responce("register=Helio");
                         if(cmd2.length()>5){
-
-                         state=to_json(cmd2,"state");
+                          state=to_json(cmd2,"state");
                          state.trim();
                          Serial.println(i);
                          Serial.println(state);
@@ -1235,14 +1233,14 @@ bool conn()
 
 void reconfig_val(String cmd2)
 {
+  
+         String timeOffset=to_json(cmd2,"time_offset" );
+         String myName=to_json(cmd2,"name");
+         String wifi_ssid=to_json(cmd2,"SSID");
+         String wifi_pass=to_json(cmd2,"wifi_pwd");
+  
 
  Serial.println("Reconfig....");
- String timeOffset=to_json(cmd2,"time_offset" );
- String myName=to_json(cmd2,"name");
- String wifi_ssid=to_json(cmd2,"SSID");
- String wifi_pass=to_json(cmd2,"wifi_pwd");
- 
-
 
 
 if(myName.indexOf("@") > 0){
@@ -1269,50 +1267,11 @@ if(myName.indexOf("@") > 0){
   }
  }
 
-
-
  
-                        
-//                        if(((String)config.offset).toInt()!=timeOffset.toInt())
-//                         {
-//                            config.offset=timeOffset.toInt();
-//                            getTimeandDate(timeOffset);
-//                               
-//                                  display.clearDisplay();
-//                                  display.setTextSize(1);             // Normal 1:1 pixel scale
-//                                  display.setTextColor(WHITE);        // Draw white text
-//                                  display.setCursor(0,0);             // Start at top-left corner
-//                                  display.println(F("Time Zone offset:"));
-//                                  display.setCursor(0,10); 
-//                                  display.println(config.offset);
-//                                  display.display();
-//                                  delay(3000);
-//                         }
-
-//
-//                    if((String)config.wifi_ssid !=wifi_ssid || (String)config.wifi_pass !=wifi_pass )
-//                     {
-//                              saveConfiguration(filename, config,wifi_ssid,wifi_pass,myName,timeOffset.toInt());
-//                              display.clearDisplay();
-//                              display.setTextSize(1);             // Normal 1:1 pixel scale
-//                              display.setTextColor(WHITE);        // Draw white text
-//                              display.setCursor(0,0);             // Start at top-left corner
-//                              display.println(F("Wifi Reset"));
-//                              display.setCursor(0,10); 
-//                              display.println(config.wifi_ssid);
-//                              display.display();
-//                              delay(3000);
-//                    
-//                             //  setup();
-//                             
-//                     
-//                     
-//                     }
-                            
 
 }
 bool check_box_states(){
-
+String state="";
   if(off_line){
 
     setup();
@@ -1321,8 +1280,8 @@ bool check_box_states(){
   
  display.clearDisplay();
 
-                       display.setTextSize(1);             // Normal 1:1 pixel scale
-                     display.setTextColor(WHITE);        // Draw white text
+                          display.setTextSize(1);             // Normal 1:1 pixel scale
+                        display.setTextColor(WHITE);        // Draw white text
                          display.setCursor(0,0);             // Start at top-left corner
                          display.println(F("Waiting For"));
                          display.setCursor(0,10); 
@@ -1332,9 +1291,11 @@ bool check_box_states(){
                 
   
    String cmd2=get_server_responce("register=Helio");
-   Serial.println(cmd2);
+  // Serial.println(cmd2);
    if(cmd2.length()>5){
-   String state=to_json(cmd2,"state" );
+    
+  state=to_json(cmd2,"state" );
+    
   state.trim();
  
    if(state=="Registered"){
@@ -1382,9 +1343,9 @@ String get_server_responce(String action){
    String wifi_cmd="1984  https://"+(String)config.hostname+"/api/?"+action+"&AUTH_KEY="+box_serial+"."+(String)config.key+"%";
    String tcp_cmd="/api/?"+action+"&AUTH_KEY="+box_serial+"."+(String)config.key;
    String state="";
-   Serial.println(wifi_cmd);
+   //Serial.println(wifi_cmd);
    if(tcp_conn){
-                            
+                       Serial.println("conect Sever -TCP- mode");       
                        cmd=send_cmd(tcp_cmd);
 
                        cmd.trim();     
@@ -1420,9 +1381,10 @@ String get_server_responce(String action){
 
                      setup();
                   }
- cmd.trim(); 
+ cmd.trim();
+ Serial.println(cmd); 
  return cmd;
-
+ 
 }
 
 void fac_reset(){
@@ -1549,8 +1511,72 @@ void beep(){
 
 void tag_beep(){
 
-  tone(buzz,500,850);
+  tone(buzz,500,300);
 
    
+}
+
+void displayResult(String cmd){
+
+ // StaticJsonDocument<300> doc;
+  //Serial.println(cmd);
+   String code=to_json(cmd,"code");
+   String state=to_json(cmd,"state");
+   String msg=to_json(cmd,"msg");
+   state.trim();
+
+  String pend="Pending_Tag";
+  String suc="Success";
+  String fai="Fail";
+                if(state==pend){
+                  
+                     display.clearDisplay();
+                      display.setTextSize(1);             // Normal 1:1 pixel scale
+                      display.setTextColor(WHITE);        // Draw white text
+                      display.setCursor(0,0);             // Start at top-left corner
+                      display.println(F("New Tag: "));
+                      display.setTextSize(2);
+                      display.setCursor(0,10); 
+                      display.println(code);
+                      display.display();
+                      delay(10000);
+                  
+                }else if(state==fai){
+                  
+                     display.clearDisplay();
+                      display.setTextSize(1);             // Normal 1:1 pixel scale
+                      display.setTextColor(WHITE);        // Draw white text
+                      display.setCursor(0,0);             // Start at top-left corner
+                      display.println(F("Error: "));
+                      display.setTextSize(1);
+                      display.setCursor(0,10); 
+                      display.println(msg);
+                      display.display();
+                      delay(10000);
+                  
+                }else if(state==suc){
+                   
+                    //deserializeJson(doc, "{'firstname':'Beno\\u00EEt'}");
+                  //  Serial.println(doc["firstname"].as<char*>());
+                     display.clearDisplay();
+                      display.setTextSize(1);             // Normal 1:1 pixel scale
+                      display.setTextColor(WHITE);        // Draw white text
+                      display.setCursor(0,0);             // Start at top-left corner
+                      display.println(F("clocked in"));
+                      display.setTextSize(2);
+                      display.setCursor(0,10); 
+                      display.println(code);
+                      display.display();
+                      delay(1000);
+                  
+                }else {
+
+ 
+                   displayResult(cmd);
+                  
+                }
+
+
+  
 }
  
